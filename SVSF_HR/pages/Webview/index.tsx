@@ -39,7 +39,7 @@ import { startReminderService } from '@/hooks/BackgroundReminder';
 import { postUserDetails } from '@/hooks/api/postUserDetails';
 import { getLogs } from '@/hooks/logger/apiLogger';
 import { OneSignal } from 'react-native-onesignal';
- 
+
 
 export default function Webview() {
   const SharedFile_URL = useSelector((store: any) => store?.user?.SharedFile_URL);
@@ -80,6 +80,8 @@ export default function Webview() {
   const [permissionModalVisible, setPermissionModalVisible] = useState(false);
   const dispatch = useDispatch();
   const [deviceInfo, setDeviceInfo] = useState<any>(null);
+
+  const [URL, setUrl] = useState<string | null>(null);
   // Function to check network status if network is not detected it navigate to network page
 
   // const callHtmlFunction = () => {
@@ -145,6 +147,18 @@ export default function Webview() {
   // });
 
   useEffect(() => {
+    const fetchCompanyAndSetUrl = async () => {
+      const companyName = await AsyncStorage.getItem('company');
+      if (companyName === "Shri Varalakshmi Sago Foods") {
+        setUrl("https://svsf.co.in");
+      } else if (companyName === "Purity Agro Ventures") {
+        setUrl("https://purityhrms.svsf.co.in");
+      }
+    };
+    fetchCompanyAndSetUrl();
+  }, []);
+
+  useEffect(() => {
     if (isCameraOpen) {
       setScanned(false);
     }
@@ -158,7 +172,7 @@ export default function Webview() {
   }, [messages]);
 
   useEffect(() => {
-   
+
     getId();
     getAllDeviceInfo();
     waitForSubscriptionId();
@@ -180,7 +194,7 @@ export default function Webview() {
   }, [deviceInfo]);
   const postDeviceInfo = async () => {
     try {
-      const userDetails ={
+      const userDetails = {
         userId: deviceInfo.androidID,
         appName: deviceInfo.appName,
         deviceInfo: deviceInfo,
@@ -236,7 +250,7 @@ export default function Webview() {
         DeviceInfo.getProduct(),
         DeviceInfo.getVersion(),
         DeviceInfo.getApplicationName(),
-        
+
       ]);
       const deviceInfo = {
         androidApiLevel,
@@ -318,7 +332,7 @@ export default function Webview() {
     }
   };
 
-  
+
 
   const checkPermissions = async () => {
     const isAndroid10OrAbove = Platform.OS === 'android' && Number(Platform.Version) > 31;
@@ -769,7 +783,7 @@ export default function Webview() {
         setaudio_Url_Id(index2);
       }
       if (action === 'camera') {
-        navigation.navigate('Camera', {Watermark: index1, Path: index});
+        navigation.navigate('Camera', { Watermark: index1, Path: index });
         // setImage_Url_Id(index2);
       }
       if (action === 'print') {
@@ -954,7 +968,7 @@ export default function Webview() {
       </View>
       <WebView
         userAgent={`${deviceInfo?.applicationBuildVersion}/infogreen-c-app/${deviceInfo?.androidID}/${subscriptionID}`}
-        source={{ uri: "https://svsf.co.in" }}
+        source={{ uri: URL ? URL : "https://svsf.co.in" }}
         startInLoadingState
         renderLoading={() => (
           <View style={[styles.container, styles.horizontal]}>
