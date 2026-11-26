@@ -39,6 +39,13 @@ import { startReminderService } from '@/hooks/BackgroundReminder';
 import { postUserDetails } from '@/hooks/api/postUserDetails';
 import { getLogs } from '@/hooks/logger/apiLogger';
 import { OneSignal } from 'react-native-onesignal';
+import {
+  exportLocationsAsJson,
+  pruneLocationsOlderThanOneWeek,
+  startLocationService,
+  stopLocationService,
+} from '@/hooks/BackgroundLocation';
+import { postUserLocation } from '@/hooks/api/postuserLocation';
 
 
 export default function Webview() {
@@ -619,6 +626,13 @@ export default function Webview() {
       };
     })();
 
+    (function() {
+      // Override the function to capture its parameters
+      window.getPunchInOut = function(status, userId) {
+        window.ReactNativeWebView.postMessage("punch"+"&SPLIT&"+status+"&SPLIT&"+userId);
+      };
+    })();
+
 `;
   // send sms
   const sendMessageSMS = async (message: string, number: string) => {
@@ -751,6 +765,34 @@ export default function Webview() {
     }
     return true;
   };
+
+  const handlePunchInOut = async (status: string, userId: any) => {
+    console.log("userId", userId);
+    if (status === "1") {
+      try {
+        await pruneLocationsOlderThanOneWeek();
+      } catch (err) {
+        console.error("Failed to prune old location rows:", err);
+      }
+      startLocationService();
+    } else if (status === "0") {
+      await stopLocationService();
+      try {
+        await pruneLocationsOlderThanOneWeek();
+        const { uri: fileUri, fileName } = await exportLocationsAsJson();
+        const formData: any = new FormData();
+        formData.append("file", {
+          uri: fileUri,
+          name: fileName,
+          type: "application/json",
+        });
+        await postUserLocation(formData, userId);
+        console.log("Punch-out location JSON (today only):", fileName, fileUri);
+      } catch (err) {
+        console.error("Failed to export/share location JSON on punch-out:", err);
+      }
+    }
+  };
   // Handle messages coming from WebView component for trigger the particular opertaion each operation have different message
   const handleWebViewMessage = (event: any) => {
     const message = event.nativeEvent.data;
@@ -799,6 +841,15 @@ export default function Webview() {
       }
       if (action === 'openLink') {
         navigation.navigate('OpenLink', { link: index, name: index1 });
+      }
+      if (action === 'punch') {
+        const punchStatus = String(index).toLowerCase();
+        const userId = index1;
+        if (punchStatus === 'checkin') {
+        handlePunchInOut("1", userId);
+        } else if (punchStatus === 'checkout') {
+          handlePunchInOut("0", userId);
+        }
       }
     }
   };
@@ -968,6 +1019,7 @@ export default function Webview() {
       </View>
       <WebView
         userAgent={`${deviceInfo?.applicationBuildVersion}/infogreen-c-app/${deviceInfo?.androidID}/${subscriptionID}`}
+        // source={{ uri: "https://infogreen.in/test" }}
         source={{ uri: URL ? URL : "https://svsf.co.in" }}
         startInLoadingState
         renderLoading={() => (
